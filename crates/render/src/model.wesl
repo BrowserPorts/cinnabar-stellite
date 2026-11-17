@@ -828,16 +828,19 @@ fn apply_distance_fog(colour: vec3<f32>, world_position: vec3<f32>) -> vec3<f32>
 // AO/flat lighting. A bounded world model is not an entity material:
 // RenderChunk multiplies atlas/palette, vertex AO and lightmap in gamma RGB.
 // Encode only at our existing Bevy sRGB framebuffer boundary.
+// `dx`/`dy` are the UV derivatives, taken by the caller in uniform control flow: a caller that
+// routes several families through one fragment reaches this after a branch, where WebGPU
+// refuses a derivative.
 @if(!ENHANCED)
 fn ordinary_world_model_gamma_colour(@if(!ENHANCED)
 in: VertexOutput, @if(!ENHANCED)
-sampled_gamma: vec4<f32>) -> vec4<f32> {
+sampled_gamma: vec4<f32>, @if(!ENHANCED)
+dx: vec2<f32>, @if(!ENHANCED)
+dy: vec2<f32>) -> vec4<f32> {
     // Alpha-masked tint: alpha weights the tint and the face stays opaque, as on cube faces.
     let overlay = material_uses_overlay_mask(in.material_flags);
     let tint_gamma = select(in.tint_gamma, mix(vec3(1.0), in.tint_gamma, sampled_gamma.a), overlay);
     // Cinnabar masks: emissive texels skip shade and lightmap; glow adds before fog.
-    let dx = dpdx(in.uv);
-    let dy = dpdy(in.uv);
     let strength = model_mask_strength(in.visibility);
     var glow = vec3(0.0);
     var unlit = 0.0;
@@ -857,8 +860,10 @@ sampled_gamma: vec4<f32>) -> vec4<f32> {
 @if(!ENHANCED)
 fn ordinary_world_model_colour(@if(!ENHANCED)
 in: VertexOutput, @if(!ENHANCED)
-sampled_gamma: vec4<f32>) -> vec4<f32> {
-    return tint_to_linear(ordinary_world_model_gamma_colour(in, sampled_gamma));
+sampled_gamma: vec4<f32>, @if(!ENHANCED)
+dx: vec2<f32>, @if(!ENHANCED)
+dy: vec2<f32>) -> vec4<f32> {
+    return tint_to_linear(ordinary_world_model_gamma_colour(in, sampled_gamma, dx, dy));
 }
 
 @fragment
@@ -906,7 +911,7 @@ fn fragment(
     @if(!OPAQUE_OVERDRAW && ENHANCED)
     return vec4(apply_distance_fog(shaded, in.world_position), output_alpha);
     @if(!OPAQUE_OVERDRAW && !ENHANCED)
-    let colour = ordinary_world_model_colour(in, sampled);
+    let colour = ordinary_world_model_colour(in, sampled, dx, dy);
     @if(!OPAQUE_OVERDRAW && !ENHANCED)
     return vec4(colour.rgb, output_alpha);
 }
@@ -952,9 +957,9 @@ fn shade_blend(in: VertexOutput, front_facing: bool, dx: vec2<f32>, dy: vec2<f32
     @if(ENHANCED)
     return vec4(apply_distance_fog(shaded, in.world_position), colour.a);
     @if(!ENHANCED && NATIVE_GAMMA_BLEND)
-    return ordinary_world_model_gamma_colour(in, sampled);
+    return ordinary_world_model_gamma_colour(in, sampled, dx, dy);
     @if(!ENHANCED && !NATIVE_GAMMA_BLEND)
-    return ordinary_world_model_colour(in, sampled);
+    return ordinary_world_model_colour(in, sampled, dx, dy);
 }
 
 // Alpha-tested terrain depth; opaque texels cast independently of baked light.
