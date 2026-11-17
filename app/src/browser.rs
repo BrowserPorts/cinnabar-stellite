@@ -11,6 +11,18 @@ use bevy::{
 
 thread_local! {
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static MENU_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Records a press of the touch controls' menu button. The browser has no menu over the world,
+/// so the page answers the press with its own pause screen.
+pub(crate) fn request_menu() {
+    MENU_REQUESTED.with(|requested| requested.set(true));
+}
+
+/// Takes a pending press of the touch controls' menu button.
+pub fn take_menu_request() -> bool {
+    MENU_REQUESTED.with(|requested| requested.replace(false))
 }
 
 mod frame;

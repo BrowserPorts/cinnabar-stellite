@@ -100,9 +100,16 @@ export function canvasEdges(canvas, input, audio, view = window, doc = document)
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
   };
-  listen(canvas, "click", () => {
+  listen(canvas, "click", (event) => {
     audio.resume().catch(() => {});
-    canvas.requestPointerLock()?.catch(() => {});
+    // A finger plays through the touch controls; pointer lock is the mouse's, and some touch browsers lack it.
+    if (event?.pointerType !== "touch") canvas.requestPointerLock?.()?.catch(() => {});
+  });
+  // The game reads touches only while its canvas has focus, which a tap alone does not always give.
+  listen(canvas, "pointerdown", (event) => {
+    if (event?.pointerType !== "touch") return;
+    canvas.focus?.({ preventScroll: true });
+    audio.resume().catch(() => {});
   });
   listen(doc, "pointerlockchange", () => { input.focus?.(locked()); if (!locked()) input.release(); });
   listen(view, "blur", () => input.release());

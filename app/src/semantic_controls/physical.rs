@@ -216,6 +216,44 @@ struct TranslatedDeviceFrame {
     ignored_touches: usize,
 }
 
+/// The frame's touch contacts: each finger the touch driver gave a control, at its position in
+/// a window of `size`, then the contacts that lifted this frame. Also counts what the router's
+/// contact limit left out.
+pub(crate) fn sample_touch_contacts(
+    touches: &Touches,
+    touch_targets: &mut SemanticTouchTargets,
+    [width, height]: [f32; 2],
+) -> (Vec<TouchContact>, usize) {
+    let bounded_touches =
+        select_lowest_by_key(touches.iter(), MAX_TOUCH_CONTACTS, |touch| touch.id());
+    touch_targets.retain_active_contacts(bounded_touches.samples.iter().map(|touch| touch.id()));
+    let mut contacts = Vec::with_capacity(bounded_touches.samples.len());
+    for touch in bounded_touches.samples {
+        let contact = TouchContact {
+            contact_id: touch.id(),
+            activity_sequence: 0,
+            position: [
+                (touch.position().x / width).clamp(0.0, 1.0),
+                (touch.position().y / height).clamp(0.0, 1.0),
+            ],
+            delta: touch_targets
+                .delta(touch.id())
+                .unwrap_or([touch.delta().x / width, touch.delta().y / height]),
+            hit_id: touch_targets.target(touch.id()),
+        };
+        if contact.hit_id.is_some() {
+            contacts.push(contact);
+        }
+    }
+    contacts.extend(touch_targets.take_pulses());
+    let bounded_contacts =
+        select_lowest_by_key(contacts, MAX_TOUCH_CONTACTS, |contact| contact.contact_id);
+    (
+        bounded_contacts.samples,
+        bounded_touches.ignored + bounded_contacts.ignored,
+    )
+}
+
 fn translate_device_frame(inputs: SemanticPhysicalInputs) -> TranslatedDeviceFrame {
     let SemanticPhysicalInputs {
         window,
@@ -333,36 +371,10 @@ fn translate_device_frame(inputs: SemanticPhysicalInputs) -> TranslatedDeviceFra
         touch_targets.release_all();
         (Vec::new(), 0)
     } else {
-        let width = window.width().max(1.0);
-        let height = window.height().max(1.0);
-        let bounded_touches =
-            select_lowest_by_key(touches.iter(), MAX_TOUCH_CONTACTS, |touch| touch.id());
-        touch_targets
-            .retain_active_contacts(bounded_touches.samples.iter().map(|touch| touch.id()));
-        let mut contacts = Vec::with_capacity(bounded_touches.samples.len());
-        for touch in bounded_touches.samples {
-            let contact = TouchContact {
-                contact_id: touch.id(),
-                activity_sequence: 0,
-                position: [
-                    (touch.position().x / width).clamp(0.0, 1.0),
-                    (touch.position().y / height).clamp(0.0, 1.0),
-                ],
-                delta: touch_targets
-                    .delta(touch.id())
-                    .unwrap_or([touch.delta().x / width, touch.delta().y / height]),
-                hit_id: touch_targets.target(touch.id()),
-            };
-            if contact.hit_id.is_some() {
-                contacts.push(contact);
-            }
-        }
-        contacts.extend(touch_targets.take_pulses());
-        let bounded_contacts =
-            select_lowest_by_key(contacts, MAX_TOUCH_CONTACTS, |contact| contact.contact_id);
-        (
-            bounded_contacts.samples,
-            bounded_touches.ignored + bounded_contacts.ignored,
+        sample_touch_contacts(
+            &touches,
+            &mut touch_targets,
+            [window.width().max(1.0), window.height().max(1.0)],
         )
     };
     TranslatedDeviceFrame {

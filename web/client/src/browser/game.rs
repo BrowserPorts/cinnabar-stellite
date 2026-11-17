@@ -130,6 +130,11 @@ impl Game {
         Ok(())
     }
 
+    /// Takes a pending press of the touch controls' menu button, for the page's pause screen.
+    pub fn take_menu_request(&self) -> bool {
+        cinnabar::browser::take_menu_request()
+    }
+
     /// Cancels the play lease, both I/O tasks and game authority together.
     pub fn disconnect(&mut self) {
         self.play = None;

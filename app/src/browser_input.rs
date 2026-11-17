@@ -1,6 +1,11 @@
 //! Publishes canvas samples to the shared gameplay input owners.
 use crate::{runtime::world, semantic_controls};
-use bevy::prelude::*;
+use bevy::{
+    input::touch::{TouchInput, TouchPhase, Touches},
+    prelude::*,
+    window::PrimaryWindow,
+};
+use client_shell::ui_resources::UiPresentationResource;
 
 /// In-memory settings used by gameplay until a menu host replaces them.
 #[derive(Resource, Default)]
@@ -14,6 +19,34 @@ pub(crate) struct InputSource(pub Box<dyn FnMut() -> semantic_input::DeviceFrame
 /// Whether the canvas owns the device sample used by this gameplay frame.
 #[derive(Resource, Default)]
 pub(crate) struct CanvasCapture(bool);
+
+/// Whether the canvas held pointer lock when it was last sampled, which is a mouse at play.
+#[derive(Resource, Default)]
+pub(crate) struct PointerCaptured(bool);
+
+/// Chooses between the touch controls and the mouse by which the player last used, as a device
+/// with both does: a finger's press on the game shows the controls, and capturing the mouse puts
+/// them away. It runs before the touch driver, so the press that shows them also lands on them.
+pub(crate) fn arbitrate_touch_controls(
+    mut touch_input: MessageReader<TouchInput>,
+    captured: Res<PointerCaptured>,
+    mut presentation: ResMut<UiPresentationResource>,
+) {
+    // Every start is read each frame, so one that loses to the mouse cannot win a later frame.
+    let started = touch_input
+        .read()
+        .filter(|touch| touch.phase == TouchPhase::Started)
+        .count()
+        > 0;
+    let enabled = match (captured.0, started) {
+        (true, _) => false,
+        (false, true) => true,
+        (false, false) => return,
+    };
+    if presentation.touch_controls_enabled() != enabled {
+        presentation.enable_touch_controls(enabled);
+    }
+}
 
 /// Publishes UI ownership and canvas capture for every gameplay input consumer.
 pub(crate) fn screen_focus(
@@ -34,6 +67,16 @@ pub(crate) fn screen_focus(
     });
 }
 
+/// The touch state `sample_input` adds to the canvas sample; absent where no touch driver runs.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct TouchSample<'w, 's> {
+    touches: Option<Res<'w, Touches>>,
+    targets: Option<ResMut<'w, semantic_controls::SemanticTouchTargets>>,
+    presentation: Option<Res<'w, UiPresentationResource>>,
+    window: Option<Single<'w, 's, &'static Window, With<PrimaryWindow>>>,
+    pointer: Option<ResMut<'w, PointerCaptured>>,
+}
+
 /// Samples the browser canvas without also collecting the native physical input source.
 pub(crate) fn sample_input(
     mut source: NonSendMut<InputSource>,
@@ -42,8 +85,34 @@ pub(crate) fn sample_input(
     world: Res<world::ClientWorld>,
     options: Res<BrowserOptions>,
     mut controls: ResMut<client_state::GameplayScreenControls>,
+    touch: TouchSample,
 ) {
     let mut frame = (source.0)();
+    let TouchSample {
+        touches,
+        targets,
+        presentation,
+        window,
+        pointer,
+    } = touch;
+    if let Some(mut pointer) = pointer {
+        pointer.0 = !frame.window_focus_lost;
+    }
+    if let (Some(touches), Some(mut targets)) = (touches, targets) {
+        let shown = presentation.is_some_and(|view| view.touch_controls_enabled());
+        match window.filter(|window| shown && window.focused) {
+            // Fingers need no pointer lock: the canvas under them is the capture. The mouse and
+            // keys are left out while they play, as the native client leaves them out.
+            Some(window) => {
+                let size = [window.width().max(1.0), window.height().max(1.0)];
+                frame.touches =
+                    semantic_controls::sample_touch_contacts(&touches, &mut targets, size).0;
+                frame.keyboard_mouse = None;
+                frame.window_focus_lost = false;
+            }
+            None => targets.release_all(),
+        }
+    }
     frame.window_focus_lost |= world.stream.is_none();
     capture.0 = !frame.window_focus_lost;
     let pressed = |control| match control {

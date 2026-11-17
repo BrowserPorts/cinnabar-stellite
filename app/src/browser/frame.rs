@@ -6,7 +6,9 @@ use crate::{
 use bevy::prelude::*;
 use client_state::ClientFrameSet;
 
-use crate::browser_input::{CanvasCapture, sample_input, screen_focus};
+use crate::browser_input::{
+    CanvasCapture, PointerCaptured, arbitrate_touch_controls, sample_input, screen_focus,
+};
 
 /// Installs production owners in the same authority, simulation and publication phases.
 pub(super) fn configure(app: &mut App) {
@@ -18,6 +20,7 @@ pub(super) fn configure(app: &mut App) {
     crate::game_frame::configure_world(app);
     crate::melee::server_swings::configure(app);
     app.init_resource::<CanvasCapture>();
+    app.init_resource::<PointerCaptured>();
     app.add_plugins((
         client_runtime::ClientRuntimePlugin::<network::resource_packs::PackApplication>::default(),
         client_presentation::ClientPresentationPlugin,
@@ -41,7 +44,18 @@ pub(super) fn configure(app: &mut App) {
             network::initialize_actor_geometry_budget,
         ),
     )
-    .add_systems(Update, sample_input.in_set(ClientFrameSet::RawInput))
+    // The native order: the touch driver gives each finger its control before the frame that
+    // carries the contacts is sampled.
+    .add_systems(
+        Update,
+        (
+            arbitrate_touch_controls,
+            crate::ui_runtime::gameplay_touch::drive_gameplay_touch_targets,
+            sample_input,
+        )
+            .chain()
+            .in_set(ClientFrameSet::RawInput),
+    )
     .add_systems(
         Update,
         semantic_controls::route_semantic_input.in_set(ClientFrameSet::SemanticSample),
