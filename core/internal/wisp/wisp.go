@@ -46,6 +46,8 @@ const (
 	extensionOpenConfirmation = 0x05
 
 	reasonVoluntary = 0x02
+	// ReasonBlocked is the close reason of a destination the server's policy does not allow.
+	ReasonBlocked = 0x48
 
 	headerBytes = 5
 	// tcpChunkBytes keeps one DATA packet well inside the server's binary frame limit.

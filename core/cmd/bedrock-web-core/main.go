@@ -19,6 +19,8 @@
 //	  trace,             whether to log every Wisp stream's packets to the console
 //	  deliver(id, bytes) bytes the core wrote to stream id
 //	  ended(id)          the core finished stream id
+//	  refused(reason)    the Wisp server would not open a game connection: "no-udp" when it
+//	                     carries no UDP streams, "blocked" when it bars the address or port
 //	  ready()            the functions below are installed
 //	  open(id, channel)  the page opened a "control" or "play" stream
 //	  send(id, bytes)    bytes the page wrote to stream id
@@ -33,10 +35,12 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"syscall/js"
 	"time"
@@ -73,7 +77,7 @@ func main() {
 		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 	}
-	relay := webrelay.New(webrelay.Config{Logger: logger, Dialer: dialer, Page: true})
+	relay := webrelay.New(webrelay.Config{Logger: logger, Dialer: gameDialer{dialer, page}, Page: true})
 	ctx := context.Background()
 	go relay.Run(ctx)
 
@@ -109,6 +113,28 @@ func main() {
 	}))
 	page.Call("ready")
 	select {}
+}
+
+// gameDialer tells the page when the Wisp server itself is why a game connection cannot open.
+// The session reports every failed join alike, and this one is the player's to fix, by choosing
+// a Wisp server that carries Bedrock's UDP.
+type gameDialer struct {
+	*wisp.Dialer
+	page js.Value
+}
+
+func (dialer gameDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := dialer.Dialer.DialContext(ctx, network, address)
+	if err != nil && strings.HasPrefix(network, "udp") {
+		var closed *wisp.CloseError
+		switch {
+		case errors.Is(err, wisp.ErrNoUDP):
+			dialer.page.Call("refused", "no-udp")
+		case errors.As(err, &closed) && closed.Reason == wisp.ReasonBlocked:
+			dialer.page.Call("refused", "blocked")
+		}
+	}
+	return conn, err
 }
 
 // console writes log lines to the browser console.
