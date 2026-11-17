@@ -75,6 +75,7 @@ func (stream *Stream) grant(credit uint32) {
 	stream.credit = credit
 	if !stream.isOpen {
 		stream.isOpen = true
+		trace("stream %d: open", stream.id)
 		close(stream.opened)
 	}
 	stream.wake()
@@ -140,6 +141,7 @@ func (stream *Stream) Write(data []byte) (int, error) {
 		if err := stream.failure(); err != nil {
 			return 0, err
 		}
+		trace("stream %d: sent %d bytes", stream.id, len(data))
 		if err := stream.client.link.Write(packet(packetData, stream.id, data)); err != nil {
 			return 0, err
 		}

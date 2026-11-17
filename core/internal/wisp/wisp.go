@@ -55,6 +55,17 @@ const (
 	udpQueue = 1024
 )
 
+// Trace, when set, is told of every stream opened and every packet a stream sends or receives,
+// for following a connection that will not come up. It is called from many goroutines.
+var Trace func(format string, args ...any)
+
+// trace reports one event to Trace.
+func trace(format string, args ...any) {
+	if report := Trace; report != nil {
+		report(format, args...)
+	}
+}
+
 // ErrNoUDP reports a server that did not agree to carry UDP streams.
 var ErrNoUDP = errors.New("wisp: server does not carry UDP streams")
 
@@ -205,6 +216,7 @@ func (client *Client) read() {
 		}
 		switch kind {
 		case packetData:
+			trace("stream %d: received %d bytes", id, len(payload))
 			stream.receive(payload)
 		case packetContinue:
 			if len(payload) >= 4 {
@@ -215,6 +227,7 @@ func (client *Client) read() {
 			if len(payload) > 0 {
 				reason = payload[0]
 			}
+			trace("stream %d: closed by the server, reason 0x%02x", id, reason)
 			client.forget(id)
 			stream.end(&CloseError{Reason: reason})
 		}
@@ -291,6 +304,7 @@ func (client *Client) DialContext(ctx context.Context, network, address string) 
 	connect[0] = kind
 	binary.LittleEndian.PutUint16(connect[1:], uint16(port))
 	copy(connect[3:], host)
+	trace("stream %d: connect %s %s", stream.id, network, address)
 	if err := client.link.Write(packet(packetConnect, stream.id, connect)); err != nil {
 		client.forget(stream.id)
 		return nil, err

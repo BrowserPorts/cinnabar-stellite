@@ -16,18 +16,24 @@
 //	self.cinnabarCore = {
 //	  wisp,              the Wisp endpoint, a ws: or wss: URL
 //	  userAgent,
+//	  trace,             whether to log every Wisp stream's packets to the console
 //	  deliver(id, bytes) bytes the core wrote to stream id
 //	  ended(id)          the core finished stream id
 //	  ready()            the functions below are installed
 //	  open(id, channel)  the page opened a "control" or "play" stream
 //	  send(id, bytes)    bytes the page wrote to stream id
 //	  close(id)          the page closed stream id
+//	  taken(id)          the client consumed one delivery from stream id
 //	}
+//
+// The client reads a stream in its own time and holds only a few deliveries waiting, so each
+// stream delivers within a window and the core's writes wait on what the client has taken.
 package main
 
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -48,6 +54,12 @@ func main() {
 	logger := corelog.New(console{}, "bedrock-web-core", slog.LevelInfo)
 	slog.SetDefault(logger)
 	endpoint := page.Get("wisp").String()
+	if page.Get("trace").Truthy() {
+		started := time.Now()
+		wisp.Trace = func(format string, args ...any) {
+			js.Global().Get("console").Call("log", fmt.Sprintf("wisp %6dms ", time.Since(started).Milliseconds())+fmt.Sprintf(format, args...))
+		}
+	}
 	dialer := &wisp.Dialer{Open: func(ctx context.Context) (wisp.Link, error) {
 		return wisp.OpenWebSocket(ctx, endpoint)
 	}}
@@ -86,6 +98,15 @@ func main() {
 		streams.close(args[0].Int())
 		return nil
 	}))
+	page.Set("taken", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if found := streams.find(args[0].Int()); found != nil {
+			select {
+			case found.window <- struct{}{}:
+			default:
+			}
+		}
+		return nil
+	}))
 	page.Call("ready")
 	select {}
 }
@@ -114,11 +135,22 @@ type stream struct {
 	mu      sync.Mutex
 	pending [][]byte
 	wake    chan struct{}
-	closed  bool
+	// window holds one token for each delivery the client may still be given.
+	window chan struct{}
+	done   chan struct{}
+	closed bool
 }
 
+// deliveryWindow is how many deliveries a stream may have waiting on the client, half of what
+// the client will hold before it gives the stream up.
+const deliveryWindow = 8
+
 func (all *streams) add(id int, conn net.Conn) *stream {
-	opened := &stream{owner: all, id: id, conn: conn, wake: make(chan struct{}, 1)}
+	opened := &stream{owner: all, id: id, conn: conn, wake: make(chan struct{}, 1),
+		window: make(chan struct{}, deliveryWindow), done: make(chan struct{})}
+	for range deliveryWindow {
+		opened.window <- struct{}{}
+	}
 	all.mu.Lock()
 	all.open[id] = opened
 	all.mu.Unlock()
@@ -183,6 +215,11 @@ func (s *stream) deliver() {
 	for {
 		count, err := s.conn.Read(buffer)
 		if count > 0 {
+			select {
+			case <-s.window:
+			case <-s.done:
+				return
+			}
 			view := js.Global().Get("Uint8Array").New(count)
 			js.CopyBytesToJS(view, buffer[:count])
 			s.owner.page.Call("deliver", s.id, view)
@@ -203,6 +240,7 @@ func (s *stream) finish(tell bool) {
 	}
 	s.closed = true
 	s.pending = nil
+	close(s.done)
 	s.mu.Unlock()
 	s.owner.mu.Lock()
 	delete(s.owner.open, s.id)
