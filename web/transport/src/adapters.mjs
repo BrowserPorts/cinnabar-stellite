@@ -12,7 +12,11 @@ export function appleMobile() {
 /** Creates a candidate without awaiting readiness, so its owner can cancel a failed attempt. */
 export function create(origin, quic, config) {
     const c = JSON.parse(config);
-    const t = { c, origin, quic, channels: new Set(), closed: false };
+    // A page with the core built in has no relay to reach: its channels are the core's own
+    // streams, which stand in for the fallback's sockets (see web/stellite/core.mjs).
+    const core = globalThis.cinnabarCore;
+    if (core && quic) throw new Error("no relay");
+    const t = { c, origin, quic, core, channels: new Set(), closed: false };
     if (quic) {
         t.connection = new WebTransport(new URL(c.transport, origin));
         t.connection.closed.then(() => close(t), () => close(t));
@@ -71,7 +75,7 @@ export async function open(t, name, join) {
     }
     const url = new URL(control ? t.c.controlPath : t.c.playPath, t.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const ws = ch.socket = new WebSocket(url, t.c.protocol);
+    const ws = ch.socket = t.core ? t.core.socket(name, t.c.protocol) : new WebSocket(url, t.c.protocol);
     ws.binaryType = "arraybuffer";
     ws.onmessage = event => {
         if (!(event.data instanceof ArrayBuffer) || event.data.byteLength > ch.limit ||
@@ -153,6 +157,7 @@ export async function read(ch) {
     if (ch.failed) throw new Error("relay closed");
     if (ch.queue.length) {
         const bytes = ch.queue.shift(); ch.bytes -= bytes.byteLength;
+        ch.socket?.taken?.();
         return bytes;
     }
     if (ch.reader) {
@@ -169,6 +174,7 @@ export async function read(ch) {
         catch (error) { if (!ch.ended || ch.failed) throw error; }
     }
     const bytes = ch.queue.shift(); ch.bytes -= bytes.byteLength;
+    ch.socket?.taken?.();
     return bytes;
 }
 /** Re-arms every drain poll, clearing its timer when closure cancels a throttled send. */

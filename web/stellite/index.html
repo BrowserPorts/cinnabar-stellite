@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Minecraft Bedrock</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #f2efe9;
+  --dim: #a8a39a;
+  --line: #ffffff1f;
+  --panel: #17181bf2;
+  --field: #0e0f11;
+  --accent: #e0563f;
+  --accent-ink: #fff7f4;
+  --bad: #ff9b8a;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #0b0c0e; color: var(--ink); font: 15px/1.45 system-ui, sans-serif; overflow: hidden; }
+/* The game reads every finger itself, so the browser pans, zooms and selects nothing on it */
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #0b0c0e; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+
+.scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b0c0ecc; overflow: auto; }
+.panel { width: min(100%, 420px); display: flex; flex-direction: column; gap: 18px; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.head { display: flex; flex-direction: column; gap: 2px; }
+.head b { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+.dim { color: var(--dim); }
+.small { font-size: 13px; }
+.lines { white-space: pre-line; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.rule { height: 1px; background: var(--line); }
+
+button, input { font: inherit; color: inherit; }
+button, a.button { padding: 9px 14px; border: 1px solid var(--line); border-radius: 9px; background: #ffffff0f; cursor: pointer; white-space: nowrap; text-align: center; text-decoration: none; }
+button:hover { background: #ffffff1a; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.main, a.button.main { border-color: transparent; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.main:hover, a.button.main:hover { filter: brightness(1.08); }
+button.quiet { padding: 4px 8px; border-color: transparent; background: none; color: var(--dim); }
+button.quiet:hover { color: var(--ink); background: #ffffff0f; }
+input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: inherit; }
+
+.bar { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.2s; }
+.code { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 9px; background: var(--field); font: 600 22px/1 ui-monospace, monospace; letter-spacing: 0.12em; text-align: center; user-select: all; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+.bad { color: var(--bad); }
+.spin { width: 12px; height: 12px; flex: none; border: 2px solid #ffffff33; border-top-color: var(--ink); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .bar > i { transition: none; } }
+
+.corner { position: fixed; left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+.note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+</style>
+
+<canvas id="game" tabindex="0" aria-label="Game"></canvas>
+
+<div class="scrim" id="scrim">
+  <div class="panel">
+    <div class="head">
+      <b>Minecraft Bedrock</b>
+      <span class="small dim">Plays on real servers with your Microsoft account</span>
+    </div>
+
+    <div class="col" id="loading">
+      <span class="row small dim"><span class="spin"></span><span id="loading-label">Loading the game</span></span>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="loading-bar"><i></i></div>
+    </div>
+
+    <div class="col" id="fatal" hidden>
+      <span class="bad lines" id="fatal-text"></span>
+      <button id="reload">Reload</button>
+    </div>
+
+    <div class="col" id="launcher" hidden>
+      <div class="col" id="signed-out">
+        <span class="small dim">Most servers need you signed in</span>
+        <button id="sign-in">Sign in with Microsoft</button>
+      </div>
+      <div class="col" id="awaiting" hidden>
+        <span class="small">Enter this code on Microsoft's sign-in page</span>
+        <div class="code" id="code"></div>
+        <div class="row">
+          <a class="button main grow" id="verification" target="_blank" rel="noopener noreferrer">Open the sign-in page</a>
+          <button id="cancel-sign-in">Cancel</button>
+        </div>
+        <span class="row small dim"><span class="spin"></span>Waiting for you to finish signing in</span>
+      </div>
+      <div class="row" id="signed-in" hidden>
+        <span class="grow">Signed in as <b id="gamertag"></b></span>
+        <button class="quiet" id="sign-out">Sign out</button>
+      </div>
+      <span class="row small dim" id="starting-sign-in" hidden><span class="spin"></span>Asking Microsoft for a sign-in code</span>
+
+      <div class="rule"></div>
+
+      <form class="col" id="join-form">
+        <label class="small dim" for="server">Server address</label>
+        <div class="row">
+          <input class="grow" id="server" name="server" maxlength="255" placeholder="play.example.net" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="main" id="join">Play</button>
+        </div>
+        <div class="chips" id="recent"></div>
+      </form>
+
+      <span class="small bad lines" id="error" role="alert" hidden></span>
+    </div>
+
+    <span class="small dim lines">Not an official Minecraft product
+Not approved by or associated with Mojang or Microsoft</span>
+  </div>
+</div>
+
+<div class="scrim" id="pause" hidden>
+  <div class="panel">
+    <div class="head"><b>Paused</b></div>
+    <div class="col">
+      <button class="main" id="resume">Back to the game</button>
+      <button id="pause-leave">Leave server</button>
+    </div>
+  </div>
+</div>
+
+<div class="corner" id="paused" hidden>
+  <span class="small">Click the game to play</span>
+  <button id="disconnect">Leave server</button>
+</div>
+
+<div class="note small" id="progress" role="status" hidden><span class="spin"></span><span id="progress-text"></span></div>
+
+<script type="module" src="./page.mjs"></script>
+</html>
