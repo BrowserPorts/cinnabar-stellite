@@ -14,6 +14,7 @@ import (
 
 	"github.com/hashimthearab/rust-mcbe/core/authflow"
 	"github.com/hashimthearab/rust-mcbe/core/internal/bridgecontract"
+	"github.com/sandertv/go-raknet"
 	"golang.org/x/time/rate"
 )
 
@@ -36,13 +37,20 @@ var (
 type Config struct {
 	AllowedOrigins []string
 	Logger         *slog.Logger
+	// Dialer opens every upstream socket. Nil dials from this host, to public addresses only;
+	// the page's core supplies one that opens its sockets through Wisp.
+	Dialer raknet.UpstreamDialer
+	// Page marks a relay built into the page it serves. Admission budgets bound what strangers
+	// across a network may ask of a shared relay, and the page is its relay's only peer, so they
+	// are not spent there.
+	Page bool
 }
 
 // Relay owns bounded in-memory accounts and transport connections. Close erases the accounts.
 type Relay struct {
 	cfg         Config
 	logger      *slog.Logger
-	dialer      *net.Dialer
+	dialer      raknet.UpstreamDialer
 	ctx         context.Context
 	cancel      context.CancelFunc
 	conns       sync.WaitGroup
@@ -66,8 +74,11 @@ func New(cfg Config) *Relay {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Dialer == nil {
+		cfg.Dialer = newUpstreamDialer(false)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Relay{cfg: cfg, logger: cfg.Logger, dialer: newUpstreamDialer(false), ctx: ctx, cancel: cancel,
+	return &Relay{cfg: cfg, logger: cfg.Logger, dialer: cfg.Dialer, ctx: ctx, cancel: cancel,
 		sessions: make(map[*webSession]struct{}), tokens: make(map[string]resumeBearer), perIP: make(map[netip.Addr]int),
 		connections: make(map[netip.Addr]int), limiters: make(map[netip.Addr]*clientLimiter)}
 }
@@ -96,6 +107,9 @@ func (relay *Relay) admit(client netip.Addr, now time.Time) (func(), error) {
 
 // allowLocked spends an action while bounding the number of remembered client addresses.
 func (relay *Relay) allowLocked(client netip.Addr, now time.Time) bool {
+	if relay.cfg.Page {
+		return true
+	}
 	entry := relay.limiters[client]
 	if entry == nil {
 		if len(relay.limiters) >= 4*maxSessions {
