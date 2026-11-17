@@ -23,6 +23,9 @@ launcher = { path = "../launcher" }
 protocol = { path = "../protocol" }
 render-api = { path = "../render-api" }
 render-model = { path = "../render-model" }
+# The screens over a world read these in the browser build too.
+client-state = { path = "../client-state" }
+ui = { path = "../ui" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 image.workspace = true
@@ -38,7 +41,6 @@ assets = { path = "../assets" }
 bridge = { path = "../bridge" }
 chunk-pipeline = { path = "../chunk-pipeline" }
 client-session = { path = "../client-session" }
-client-state = { path = "../client-state" }
 json-ui = { path = "../json-ui" }
 launcher-host = { path = "../launcher-host" }
 pack-runtime = { path = "../pack-runtime" }
@@ -46,7 +48,6 @@ render-scene = { path = "../render-scene" }
 resource-pack = { path = "../resource-pack" }
 rich-presence = { path = "../rich-presence" }
 server-experience = { path = "../server-experience" }
-ui = { path = "../ui" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"

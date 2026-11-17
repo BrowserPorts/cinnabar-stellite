@@ -7,17 +7,19 @@ pub mod fullscreen;
 pub mod local_worlds;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod menu;
+// The browser has no menu; the screens over a world still name one (see browser_menu.rs).
+#[cfg(target_arch = "wasm32")]
+#[path = "browser_menu.rs"]
+pub mod menu;
 #[cfg(not(target_arch = "wasm32"))]
 mod mobile_input;
 pub mod physical_input;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod platform_text;
 pub mod player_skin;
 #[cfg(not(target_arch = "wasm32"))]
 mod plugin;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod presence_target;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod screen_policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod settings_runtime;

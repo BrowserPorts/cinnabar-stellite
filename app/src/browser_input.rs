@@ -57,6 +57,12 @@ pub(crate) fn screen_focus(
     world: Res<world::ClientWorld>,
     mut focus: ResMut<client_state::ScreenFocus>,
 ) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let open = world.stream.is_some() && ui.ui_focused(&player);
+        crate::browser::set_screen_open(open);
+        crate::browser::set_text_entry(open && ui.chat_focused());
+    }
     let focused =
         ui.ui_focused(&player) || presentation.loading_stage().is_some() || world.stream.is_none();
     focus.set_if_neq(client_state::ScreenFocus {

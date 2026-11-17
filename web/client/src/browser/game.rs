@@ -130,6 +130,23 @@ impl Game {
         Ok(())
     }
 
+    /// Whether a screen such as the inventory or chat is open over the world, which needs the
+    /// pointer free where the world needs it captured.
+    pub fn screen_open(&self) -> bool {
+        cinnabar::browser::screen_open()
+    }
+
+    /// Whether the open screen is taking typed text, which on a touch device needs a text field
+    /// of the page's focused for the keyboard to show.
+    pub fn text_entry(&self) -> bool {
+        cinnabar::browser::text_entry()
+    }
+
+    /// Takes the chat link the player last confirmed, for the page to offer as its own link.
+    pub fn take_link_request(&self) -> Option<String> {
+        cinnabar::browser::take_link_request()
+    }
+
     /// Takes a pending press of the touch controls' menu button, for the page's pause screen.
     pub fn take_menu_request(&self) -> bool {
         cinnabar::browser::take_menu_request()

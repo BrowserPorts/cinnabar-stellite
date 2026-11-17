@@ -56,6 +56,9 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .bar > i { transition: none; } }
 
 .corner { position: fixed; left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+.corner#link { left: auto; right: 12px; }
+/* Out of sight yet focusable, and large enough in type that a phone does not zoom to it */
+.keys { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 .note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
 </style>
 
@@ -131,6 +134,15 @@ Not approved by or associated with Mojang or Microsoft</span>
   <span class="small">Click the game to play</span>
   <button id="disconnect">Leave server</button>
 </div>
+
+<div class="corner" id="link" hidden>
+  <a class="button main" id="link-open" target="_blank" rel="noopener noreferrer">Open link</a>
+  <span class="small dim" id="link-host"></span>
+  <button class="quiet" id="link-dismiss">Dismiss</button>
+</div>
+
+<!-- A touch keyboard shows only for a text field of the page, so chat types through this one -->
+<input id="keys" class="keys" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-hidden="true" tabindex="-1">
 
 <div class="note small" id="progress" role="status" hidden><span class="spin"></span><span id="progress-text"></span></div>
 

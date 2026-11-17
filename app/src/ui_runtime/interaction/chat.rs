@@ -144,7 +144,12 @@ pub(crate) fn drive_chat_ui_actions(
             Some(ChatHit::Link(index)) => presentation.request_chat_link(index),
             Some(ChatHit::LinkOpen) => {
                 if let Some(url) = presentation.take_confirmed_chat_link() {
+                    #[cfg(not(target_arch = "wasm32"))]
                     launcher_host::desktop::open_url(&url);
+                    // A page may open a window only from its own click, so the page is handed
+                    // the link to offer.
+                    #[cfg(target_arch = "wasm32")]
+                    crate::browser::request_link(url);
                 }
             }
             Some(ChatHit::LinkCancel) => presentation.cancel_chat_link(),

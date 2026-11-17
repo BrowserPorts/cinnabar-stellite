@@ -83,7 +83,7 @@ export function pageLifecycle(input, audio, page, dispose, view = window) {
 }
 
 /** Installs canvas gesture, focus and size edges, returning an explicit teardown. */
-export function canvasEdges(canvas, input, audio, view = window, doc = document) {
+export function canvasEdges(canvas, input, audio, view = window, doc = document, mayCapture = () => true) {
   const listeners = [];
   /** Registers a listener owned by this canvas session. */
   const listen = (target, name, callback) => {
@@ -103,7 +103,8 @@ export function canvasEdges(canvas, input, audio, view = window, doc = document)
   listen(canvas, "click", (event) => {
     audio.resume().catch(() => {});
     // A finger plays through the touch controls; pointer lock is the mouse's, and some touch browsers lack it.
-    if (event?.pointerType !== "touch") canvas.requestPointerLock?.()?.catch(() => {});
+    // A screen over the world is clicked with a free pointer, so its clicks capture nothing.
+    if (event?.pointerType !== "touch" && mayCapture()) canvas.requestPointerLock?.()?.catch(() => {});
   });
   // The game reads touches only while its canvas has focus, which a tap alone does not always give.
   listen(canvas, "pointerdown", (event) => {

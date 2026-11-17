@@ -240,8 +240,10 @@ async function main() {
     refusal = "";
     session = false;
     progress("");
+    screen = false;
     show("paused", false);
     show("pause", false);
+    show("link", false);
     show("scrim", true);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     error(message);
@@ -318,7 +320,11 @@ async function main() {
     resume: () => game.resume_audio(),
     suspend: () => game.suspend_audio(),
   };
-  const stop = canvasEdges(canvas, input, audio);
+  /** Whether the inventory, chat or another screen is open over the world, as the game last said */
+  let screen = false;
+  /** Whether the mouse was captured when that screen opened, to capture it again when it closes */
+  let recapture = false;
+  const stop = canvasEdges(canvas, input, audio, window, document, () => !screen);
   pageLifecycle(input, audio, () => page, () => {
     stop();
     game.free();
@@ -328,7 +334,7 @@ async function main() {
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === canvas;
     if (locked) touching = false;
-    show("paused", session && !locked && !touching);
+    show("paused", session && !locked && !touching && !screen);
     // The first lock is the player arriving in the world, which is what the stages led to
     if (locked) progress("");
   });
@@ -338,12 +344,79 @@ async function main() {
     show("paused", false);
     progress("");
   });
-  // The touch controls' menu button has no menu to open in a browser, so it opens this page's
-  const watchMenu = () => {
-    if (session && game.take_menu_request()) show("pause", true);
-    requestAnimationFrame(watchMenu);
+  const keys = element("keys");
+  /** Sends one key to the game as a keyboard would, for text the touch keyboard produced */
+  const typeKey = (key, code = "") => {
+    for (const type of ["keydown", "keyup"]) canvas.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true }));
   };
-  requestAnimationFrame(watchMenu);
+  keys.addEventListener("input", (event) => {
+    if (event.inputType === "deleteContentBackward") typeKey("Backspace", "Backspace");
+    else for (const character of event.data ?? "") typeKey(character);
+    // Kept non-empty so a backspace always has something to delete and so reaches here
+    keys.value = " ";
+  });
+  keys.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    typeKey(event.key, event.key);
+  });
+  /** Raises the touch keyboard for chat. A phone shows it only from inside the player's own tap. */
+  const raiseKeyboard = () => {
+    if (!touching || !game.text_entry()) return;
+    keys.value = " ";
+    keys.focus({ preventScroll: true });
+  };
+  canvas.addEventListener("pointerup", raiseKeyboard);
+  // The game closes its screens when its canvas loses focus. Focus passing to the keyboard's
+  // field and back is the game still in use, so the game is not told of it.
+  for (const name of ["blur", "focus"]) {
+    canvas.addEventListener(name, (event) => { if (event.relatedTarget === keys) event.stopImmediatePropagation(); }, true);
+  }
+  element("link-dismiss").onclick = () => show("link", false);
+  element("link-open").onclick = () => show("link", false);
+  /**
+   * What the game asks of its page each frame: a screen over the world needs the pointer free and
+   * gives it back when it closes, the touch controls' menu button opens this page's pause screen,
+   * and a chat link the player confirmed is offered as a link here, since only a click of the
+   * page's own may open a window.
+   */
+  const watchGame = () => {
+    requestAnimationFrame(watchGame);
+    if (!session) return;
+    const open = game.screen_open();
+    if (open !== screen) {
+      screen = open;
+      const locked = document.pointerLockElement === canvas;
+      if (open) {
+        recapture = locked;
+        if (locked) document.exitPointerLock();
+        raiseKeyboard();
+      } else {
+        if (document.activeElement === keys) canvas.focus({ preventScroll: true });
+        if (recapture && !touching) canvas.requestPointerLock?.()?.catch(() => {});
+      }
+      show("paused", !open && !touching && document.pointerLockElement !== canvas);
+    } else if (open && touching && game.text_entry() !== (document.activeElement === keys)) {
+      // Chat opened or closed within a screen: the keyboard follows where a gesture allows
+      if (game.text_entry()) raiseKeyboard();
+      else canvas.focus({ preventScroll: true });
+    }
+    if (game.take_menu_request()) show("pause", true);
+    const link = game.take_link_request();
+    if (link) {
+      try {
+        const url = new URL(link);
+        if (url.protocol === "https:" || url.protocol === "http:") {
+          element("link-open").href = url.href;
+          element("link-host").textContent = url.host;
+          show("link", true);
+        }
+      } catch {
+        // A link that is not a web address is not offered
+      }
+    }
+  };
+  requestAnimationFrame(watchGame);
   element("resume").onclick = () => {
     show("pause", false);
     canvas.focus({ preventScroll: true });

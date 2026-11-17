@@ -12,6 +12,42 @@ use bevy::{
 thread_local! {
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static MENU_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SCREEN_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TEXT_ENTRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LINK_REQUESTED: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Records whether a screen such as the inventory or chat is open over the world. The page
+/// follows it: a screen needs the pointer free to click with, and the world needs it captured.
+pub(crate) fn set_screen_open(open: bool) {
+    SCREEN_OPEN.with(|state| state.set(open));
+}
+
+/// Whether a screen is open over the world, as of the last frame.
+pub fn screen_open() -> bool {
+    SCREEN_OPEN.with(std::cell::Cell::get)
+}
+
+/// Records whether the open screen is taking typed text, as chat does. A touch device shows a
+/// keyboard only for a text field of the page's, so the page keeps one focused meanwhile.
+pub(crate) fn set_text_entry(typing: bool) {
+    TEXT_ENTRY.with(|state| state.set(typing));
+}
+
+/// Whether the open screen is taking typed text, as of the last frame.
+pub fn text_entry() -> bool {
+    TEXT_ENTRY.with(std::cell::Cell::get)
+}
+
+/// Records a chat link the player confirmed, for the page to offer as a link of its own.
+pub(crate) fn request_link(url: String) {
+    LINK_REQUESTED.with(|requested| *requested.borrow_mut() = Some(url));
+}
+
+/// Takes the chat link the player last confirmed.
+pub fn take_link_request() -> Option<String> {
+    LINK_REQUESTED.with(|requested| requested.borrow_mut().take())
 }
 
 /// Records a press of the touch controls' menu button. The browser has no menu over the world,

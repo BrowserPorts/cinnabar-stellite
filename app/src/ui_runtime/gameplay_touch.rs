@@ -173,7 +173,7 @@ impl WorldTouchContext<'_, '_> {
 pub(crate) fn drive_gameplay_touch_targets(
     mut touches: ResMut<Touches>,
     touch_input: Option<Res<Messages<TouchInput>>>,
-    #[cfg(not(target_arch = "wasm32"))] claimed: Option<Res<super::touch_pointer::UiTouchStarts>>,
+    claimed: Option<Res<super::touch_pointer::UiTouchStarts>>,
     mut touch_cursor: Local<MessageCursor<TouchInput>>,
     mut ui: ResMut<UiRuntimeResource>,
     mut targets: ResMut<SemanticTouchTargets>,
@@ -225,15 +225,11 @@ pub(crate) fn drive_gameplay_touch_targets(
     );
     #[cfg(target_arch = "wasm32")]
     let mod_buttons_covered = ui.ui_focused(&player);
-    // Screens that claim a touch start for themselves exist only beside the native menu.
-    #[cfg(not(target_arch = "wasm32"))]
     let claimed_start = |id: u64| {
         claimed
             .as_ref()
             .is_some_and(|claimed| claimed.0.contains(&id))
     };
-    #[cfg(target_arch = "wasm32")]
-    let claimed_start = |_: u64| false;
     if *mod_button_epoch != presentation.mod_touch_epoch() {
         *mod_button_epoch = presentation.mod_touch_epoch();
         cancel_mod_button_contacts(&mut state);
@@ -259,12 +255,7 @@ pub(crate) fn drive_gameplay_touch_targets(
     }) {
         Ok(frame) => frame,
         Err(hit_id) => {
-            // No browser driver operates the inventory, chat or emote screens yet, and a screen
-            // nothing can close would hold the player in it, so their buttons wait for one.
-            #[cfg(target_arch = "wasm32")]
-            let _ = (&world, &mut player);
             match hit_id {
-                #[cfg(not(target_arch = "wasm32"))]
                 touch::INVENTORY => {
                     let authority = world
                         .as_deref()
@@ -273,12 +264,9 @@ pub(crate) fn drive_gameplay_touch_targets(
                     let _ = ui
                         .toggle_inventory(&mut player, authority.map(|world| world.inventory_ui()));
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 touch::CHAT => {
                     ui.open_chat(&mut player);
                 }
-                #[cfg(target_arch = "wasm32")]
-                touch::INVENTORY | touch::CHAT => {}
                 touch::UTILITIES => presentation.toggle_touch_utilities(),
                 touch::DEBUG_OVERLAY => {
                     presentation.request_touch_debug_toggle();
@@ -290,6 +278,8 @@ pub(crate) fn drive_gameplay_touch_targets(
                 }
                 touch::DISMISS_UTILITIES => presentation.close_touch_utilities(),
                 touch::EMOTE => {
+                    // No browser driver operates the emote wheel yet, and a screen nothing can
+                    // close would hold the player in it, so its button waits for one.
                     #[cfg(not(target_arch = "wasm32"))]
                     ui.emotes_mut().open();
                     presentation.close_touch_utilities();

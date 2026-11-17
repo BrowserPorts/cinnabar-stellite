@@ -21,6 +21,20 @@ pub(super) fn configure(app: &mut App) {
     crate::melee::server_swings::configure(app);
     app.init_resource::<CanvasCapture>();
     app.init_resource::<PointerCaptured>();
+    app.init_resource::<client_shell::ui_resources::FrameInputOwner>();
+    app.init_resource::<crate::ui_runtime::touch_pointer::UiPointerSource>();
+    app.init_resource::<crate::ui_runtime::touch_pointer::UiTouchStarts>();
+    // One finger drives the pointer of a screen that reads only a pointer, such as the inventory.
+    app.add_systems(
+        PreUpdate,
+        crate::ui_runtime::touch_pointer::emulate_ui_pointer
+            .before(bevy::input::InputSystems)
+            .run_if(
+                |presentation: Res<client_shell::ui_resources::UiPresentationResource>| {
+                    presentation.touch_controls_enabled()
+                },
+            ),
+    );
     app.add_plugins((
         client_runtime::ClientRuntimePlugin::<network::resource_packs::PackApplication>::default(),
         client_presentation::ClientPresentationPlugin,
@@ -76,10 +90,17 @@ pub(super) fn configure(app: &mut App) {
     )
     .add_systems(
         Update,
+        // The native order for the screens the browser drives: the frame's owner is decided
+        // before any screen reads input, and the world's own keys come last.
         (
+            crate::ui_runtime::input_owner::decide_input_owner,
+            crate::ui_runtime::drive_chat_ui_actions,
             crate::ui_runtime::drain_inventory_authority,
+            crate::ui_runtime::drive_chat_keyboard_input,
+            crate::ui_runtime::drive_inventory_ui_actions,
             screen_focus,
             semantic_controls::synchronize_semantic_input_authority,
+            crate::ui_runtime::drive_world_inventory_keys,
         )
             .chain()
             .in_set(ClientFrameSet::UiAuthority),
