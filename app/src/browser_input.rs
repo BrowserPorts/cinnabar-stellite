@@ -55,13 +55,20 @@ pub(crate) fn screen_focus(
     ui: Res<client_shell::ui_resources::UiRuntimeResource>,
     presentation: Res<client_shell::ui_resources::UiPresentationResource>,
     world: Res<world::ClientWorld>,
+    #[cfg(target_arch = "wasm32")] owner: Res<client_shell::ui_resources::FrameInputOwner>,
     mut focus: ResMut<client_state::ScreenFocus>,
 ) {
     #[cfg(target_arch = "wasm32")]
     {
         let open = world.stream.is_some() && ui.ui_focused(&player);
         crate::browser::set_screen_open(open);
-        crate::browser::set_text_entry(open && ui.chat_focused());
+        // Signs and command blocks are text from the moment they open.
+        let editor = matches!(
+            owner.0,
+            client_ui::ui_runtime::scene_stack::Scene::SignEditor
+                | client_ui::ui_runtime::scene_stack::Scene::CommandBlock
+        );
+        crate::browser::set_text_entry(open && (ui.text_entry_focused() || editor));
     }
     let focused =
         ui.ui_focused(&player) || presentation.loading_stage().is_some() || world.stream.is_none();

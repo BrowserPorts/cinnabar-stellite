@@ -94,6 +94,12 @@ pub(super) fn configure(app: &mut App) {
         // before any screen reads input, and the world's own keys come last.
         (
             crate::ui_runtime::input_owner::decide_input_owner,
+            crate::ui_runtime::scene_stack::close_scenes_on_player_hurt,
+            crate::ui_runtime::drive_sign_editor,
+            crate::ui_runtime::drive_command_block,
+            crate::ui_runtime::drive_server_form_input,
+            crate::ui_runtime::data_driven::drive_data_driven_input,
+            crate::ui_runtime::mob_effects::drive_mob_effect_screen_input,
             crate::ui_runtime::drive_chat_ui_actions,
             crate::ui_runtime::drain_inventory_authority,
             crate::ui_runtime::drive_chat_keyboard_input,
@@ -115,6 +121,10 @@ pub(super) fn configure(app: &mut App) {
         Update,
         semantic_controls::finalize_semantic_input_after_ui_authority
             .in_set(ClientFrameSet::SemanticFinalize),
+    )
+    .add_systems(
+        Update,
+        crate::ui_runtime::flush_server_form_network.in_set(ClientFrameSet::NetworkSend),
     )
     .add_systems(
         Update,

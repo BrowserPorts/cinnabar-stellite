@@ -43,6 +43,22 @@ impl MenuRuntime {
     pub fn open_chat_settings(&mut self) {
         match self.never {}
     }
+
+    pub fn screen(&self) -> MenuScreen {
+        match self.never {}
+    }
+
+    pub fn settings_section(&self) -> Option<launcher::menu::settings_sections::SettingSection> {
+        match self.never {}
+    }
+
+    pub fn settings_snapshot(&self) -> (Arc<SettingsOptions>, Option<u16>) {
+        match self.never {}
+    }
+
+    pub fn press_toast(&mut self, _: ui::ToastPress) -> bool {
+        match self.never {}
+    }
 }
 
 impl MenuScene for MenuRuntime {

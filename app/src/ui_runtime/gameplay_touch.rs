@@ -278,8 +278,8 @@ pub(crate) fn drive_gameplay_touch_targets(
                 }
                 touch::DISMISS_UTILITIES => presentation.close_touch_utilities(),
                 touch::EMOTE => {
-                    // No browser driver operates the emote wheel yet, and a screen nothing can
-                    // close would hold the player in it, so its button waits for one.
+                    // A browser has no dressing room to give the wheel its emotes, and an empty
+                    // wheel has nothing a finger can press to leave it, so it stays shut there.
                     #[cfg(not(target_arch = "wasm32"))]
                     ui.emotes_mut().open();
                     presentation.close_touch_utilities();
