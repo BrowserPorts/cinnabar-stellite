@@ -104,13 +104,14 @@ pub use codec::{
 };
 pub use disconnect::ServerDisconnectEvent;
 pub use interaction::{
-    ActorUseAction, ActorUsePacketError, ActorUseRequest, BlockUsePacketError, BlockUseRequest,
-    HeldItemRequest, ItemUseHand, ItemUseTrigger, PredictedSlotChange, SwingSource,
-    click_air_packet, click_block_packet, click_block_transaction_packet,
-    creative_destroy_block_packet, deny_destroy_block_packet, destroy_block_packet,
-    entity_hover_packet, is_actor_attack, is_aim_assist_rotation_action, release_item_packet,
-    start_item_use_on_packet, stop_item_use_on_packet, stop_riding_packet, stop_sleeping_packet,
-    swing_arm_packet, use_actor_packet, use_item_as_attack_packet, writable_book_init_change,
+    ActorUseAction, ActorUsePacketError, ActorUseRequest, ArmorEquipChange, BlockUsePacketError,
+    BlockUseRequest, HeldItemRequest, ItemUseHand, ItemUseTrigger, PredictedSlotChange,
+    SwingSource, click_air_equip_packet, click_air_packet, click_block_packet,
+    click_block_transaction_packet, creative_destroy_block_packet, deny_destroy_block_packet,
+    destroy_block_packet, entity_hover_packet, is_actor_attack, is_aim_assist_rotation_action,
+    release_item_packet, start_item_use_on_packet, stop_item_use_on_packet, stop_riding_packet,
+    stop_sleeping_packet, swing_arm_packet, use_actor_packet, use_item_as_attack_packet,
+    writable_book_init_change,
 };
 pub use inventory::recipes::{
     BrewingItem, BrewingMix, BrewingMixItem, BrewingRecipe, MAX_RECIPE_INGREDIENTS, MultiRecipe,
@@ -244,11 +245,11 @@ pub use ui::{
     MAX_CHAT_AUTOCOMPLETE_BYTES, MAX_CHAT_PARAMETERS, MAX_COMMAND_OUTPUT_MESSAGES,
     MAX_CUSTOM_FORM_ITEMS, MAX_FORM_JSON_BYTES, MAX_OUTBOUND_CHAT_BYTES,
     MAX_SCORE_ENTRIES_PER_PACKET, MAX_UI_TEXT_BYTES, MenuElement, ModalDialogForm,
-    ModalFormResponseSelection, NPC_DIALOGUE_FORM_ID, NpcButton, NpcDialogueForm, NpcRequestKind,
-    ObjectiveEvent, PlayerStatus, RawTextEvent, ScoreAction, ScoreEntry, ScoreEvent, ScoreIdentity,
-    ServerFormModel, SleepStatusEvent, TextCategory, TextEvent, TextKind, TextMenuForm,
-    TitleAction, TitleEvent, UiEvent, UiPacketError, UnsupportedForm, chat_input_packet,
-    chat_text_packet, command_request_packet, custom_form_submit_response, ddui,
+    ModalFormResponseSelection, NPC_DIALOGUE_FORM_ID, NpcActorDialogue, NpcButton, NpcDialogueForm,
+    NpcRequestKind, ObjectiveEvent, PlayerStatus, RawTextEvent, ScoreAction, ScoreEntry,
+    ScoreEvent, ScoreIdentity, ServerFormModel, SleepStatusEvent, TextCategory, TextEvent,
+    TextKind, TextMenuForm, TitleAction, TitleEvent, UiEvent, UiPacketError, UnsupportedForm,
+    chat_input_packet, chat_text_packet, command_request_packet, custom_form_submit_response, ddui,
     modal_form_busy_response, modal_form_cancel_response, modal_form_submit_response,
     npc_request_packet, quote_chat_player_name, server_settings_request_packet,
 };

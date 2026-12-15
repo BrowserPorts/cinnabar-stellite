@@ -209,6 +209,23 @@ fn select_lowest_by_key<T>(
     }
 }
 
+/// The controls in `pressed` that report a press, each once. A press needs a routed contact on
+/// its control. Like vanilla's touch buttons, which follow one finger at a time, a control in
+/// `holding` (held by a finger that was already down before this frame) ignores a new finger; a
+/// finger that just lifted and only routes as a pulse no longer holds it.
+fn routed_touch_presses(pressed: &[u16], holding: &[u16], routed: &[TouchContact]) -> Vec<u16> {
+    let mut presses = Vec::new();
+    for hit_id in pressed {
+        if !presses.contains(hit_id)
+            && !holding.contains(hit_id)
+            && routed.iter().any(|contact| contact.hit_id == Some(*hit_id))
+        {
+            presses.push(*hit_id);
+        }
+    }
+    presses
+}
+
 #[derive(Debug)]
 struct TranslatedDeviceFrame {
     frame: DeviceFrame,
@@ -216,18 +233,19 @@ struct TranslatedDeviceFrame {
     ignored_touches: usize,
 }
 
-/// The frame's touch contacts: each finger the touch driver gave a control, at its position in
-/// a window of `size`, then the contacts that lifted this frame. Also counts what the router's
-/// contact limit left out.
+/// The frame's touch contacts and routed touch presses: each finger the touch driver gave a
+/// control, at its position in a window of `size`, then the contacts that lifted this frame. Also
+/// counts what the router's contact limit left out.
 pub(crate) fn sample_touch_contacts(
     touches: &Touches,
     touch_targets: &mut SemanticTouchTargets,
     [width, height]: [f32; 2],
-) -> (Vec<TouchContact>, usize) {
+) -> (Vec<TouchContact>, Vec<u16>, usize) {
     let bounded_touches =
         select_lowest_by_key(touches.iter(), MAX_TOUCH_CONTACTS, |touch| touch.id());
     touch_targets.retain_active_contacts(bounded_touches.samples.iter().map(|touch| touch.id()));
     let mut contacts = Vec::with_capacity(bounded_touches.samples.len());
+    let mut holding = Vec::new();
     for touch in bounded_touches.samples {
         let contact = TouchContact {
             contact_id: touch.id(),
@@ -241,15 +259,24 @@ pub(crate) fn sample_touch_contacts(
                 .unwrap_or([touch.delta().x / width, touch.delta().y / height]),
             hit_id: touch_targets.target(touch.id()),
         };
-        if contact.hit_id.is_some() {
+        if let Some(hit_id) = contact.hit_id {
+            if !touches.just_pressed(contact.contact_id) {
+                holding.push(hit_id);
+            }
             contacts.push(contact);
         }
     }
     contacts.extend(touch_targets.take_pulses());
     let bounded_contacts =
         select_lowest_by_key(contacts, MAX_TOUCH_CONTACTS, |contact| contact.contact_id);
+    let touch_presses = routed_touch_presses(
+        touch_targets.pressed_controls(),
+        &holding,
+        &bounded_contacts.samples,
+    );
     (
         bounded_contacts.samples,
+        touch_presses,
         bounded_touches.ignored + bounded_contacts.ignored,
     )
 }
@@ -367,21 +394,23 @@ fn translate_device_frame(inputs: SemanticPhysicalInputs) -> TranslatedDeviceFra
             },
         });
     }
-    let (touches, ignored_touches) = if mode == Some(semantic_input::InputMode::KeyboardMouse) {
-        touch_targets.release_all();
-        (Vec::new(), 0)
-    } else {
-        sample_touch_contacts(
-            &touches,
-            &mut touch_targets,
-            [window.width().max(1.0), window.height().max(1.0)],
-        )
-    };
+    let (touches, touch_presses, ignored_touches) =
+        if mode == Some(semantic_input::InputMode::KeyboardMouse) {
+            touch_targets.release_all();
+            (Vec::new(), Vec::new(), 0)
+        } else {
+            sample_touch_contacts(
+                &touches,
+                &mut touch_targets,
+                [window.width().max(1.0), window.height().max(1.0)],
+            )
+        };
     TranslatedDeviceFrame {
         frame: DeviceFrame {
             keyboard_mouse,
             controllers,
             touches,
+            touch_presses,
             ..DeviceFrame::default()
         },
         ignored_controllers: bounded_gamepads.ignored,
