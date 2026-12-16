@@ -68,6 +68,7 @@ fi
 echo "building the core" >&2
 (
   cd core
+  GOWORK=off go mod download
   modfile="$(go run ./cmd/web-deps -out "$target/core-deps" \
     -native "github.com/pion/,github.com/df-mc/go-nethernet,github.com/coder/websocket")"
   GOWORK=off GOOS=js GOARCH=wasm go build -modfile "$modfile" -trimpath -ldflags="-s -w" \
