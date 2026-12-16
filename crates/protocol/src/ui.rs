@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use bedrock_protocol_1_26_60::enums::{
+use bedrock_protocol_1_26_70::enums::{
     BossBarColor, BossBarOverlay, BossEventUpdateType, PlayStatusType, SoftEnumUpdateType,
     TextPacketType,
 };
-use bedrock_protocol_1_26_60::packets::{
+use bedrock_protocol_1_26_70::packets::{
     BossEvent as BossEventPacket, CommandOutput, CommandRequest, LevelEvent, PlayStatus,
     RemoveObjective, SetDisplayObjective, SetHealth, SetScore, Text, ToastRequest, UpdateSoftEnum,
 };
-use bedrock_protocol_1_26_60::types::{CommandOriginData, SetScoreInfoItem, TextData};
-use bedrock_protocol_1_26_60::wire;
+use bedrock_protocol_1_26_70::types::{CommandOriginData, SetScoreInfoItem, TextData};
+use bedrock_protocol_1_26_70::wire;
 use thiserror::Error;
 
 mod commands;
@@ -42,7 +42,7 @@ pub use forms::{
 };
 pub(crate) use forms::{normalize_form, normalize_npc_dialogue, normalize_server_settings};
 pub use text::{RawTextEvent, TextCategory, TextEvent, TextKind, TitleAction, TitleEvent};
-pub(crate) use text::{normalize_text, normalize_title};
+pub(crate) use text::{normalize_chat, normalize_text, normalize_title};
 
 pub const MAX_UI_TEXT_BYTES: usize = 16_384;
 /// Text message and filtered-message schema bound, checked against the generated codec in tests.

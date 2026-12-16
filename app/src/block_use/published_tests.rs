@@ -89,6 +89,8 @@ mod selection_tests;
 
 #[path = "published_tests/block_pick_reach.rs"]
 mod block_pick_reach_tests;
+#[path = "published_tests/pick_with_data.rs"]
+mod pick_with_data_tests;
 
 #[path = "published_tests/drop_inventory.rs"]
 mod drop_inventory_tests;
@@ -112,7 +114,7 @@ mod brush_tests;
 mod edit_marker_tests;
 
 /// Builds a fully known air column for interaction rays and their shape halo.
-fn empty_column(x: i32, z: i32) -> protocol::WorldEvent {
+pub(crate) fn empty_column(x: i32, z: i32) -> protocol::WorldEvent {
     let mut payload = vec![1, 2];
     payload.extend(std::iter::repeat_n(
         0xff,
@@ -167,7 +169,7 @@ fn fixture_with_entity_assets(
     let collisions = PhysicsCollisionRegistries::from_assets(
         bytes,
         &records,
-        include_bytes!("../../../crates/assets/data/block-physics-v2225.bin"),
+        include_bytes!("../../../crates/assets/data/block-physics-v2259.bin"),
         version,
     )
     .unwrap();

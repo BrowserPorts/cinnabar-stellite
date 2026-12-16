@@ -57,8 +57,8 @@ pub use controls::{auto_fly_offset, update_movement};
 pub use fov::{CameraFovInputs, CameraFovState, SPYGLASS_FOV_MODIFIER};
 pub use hurt::{CameraHurtState, LocalHurtEvent};
 pub use overlay::{
-    HeadMedium, OverlayKind, OverlayLayer, PortalProgress, ScreenEffectInputs, ScreenOverlays,
-    VisionEffects, compute_overlays,
+    HeadMedium, HeadMediumCache, OverlayKind, OverlayLayer, PortalProgress, ScreenEffectInputs,
+    ScreenOverlays, VisionEffects, compute_overlays,
 };
 pub use portal_projection::{first_person_hand_fov, set_camera_projection_fov, update_camera_fov};
 pub use presentation::{FirstPersonHandMotion, ScreenEffectFacts};
@@ -68,8 +68,8 @@ pub use rig::{
 };
 pub use server_view::{ActorView, ServerCameraSkips, ServerCameraView, ViewContext};
 pub use settings::{
-    CameraFeelSettings, CameraRig, CameraSettingsAuthority, CameraSettingsError, PresentedView,
-    ViewTilt, next_perspective,
+    CameraFeelSettings, CameraRig, CameraSettingsAuthority, CameraSettingsError, FREELOOK_FEATURE,
+    PresentedView, ViewTilt, next_perspective,
 };
 pub use vehicle_look::{VehicleLookFollow, predicted_heading};
 
