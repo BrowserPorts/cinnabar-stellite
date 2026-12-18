@@ -106,29 +106,40 @@ async function downloadCarriers(carriers, manifest) {
   const cache = await caches.open(CARRIER_CACHE).catch(() => null);
   const kept = new Set();
   for (const item of wanted) {
+    let hit = null;
+    let bytes = null;
     try {
       if (!item.entry) throw new Error("A game file is missing from the index");
       const url = new URL(item.path, ASSETS);
       const key = `${url.href}?sha256=${hex(item.entry.sha256)}`;
       kept.add(key);
-      const hit = await cache?.match(key).catch(() => undefined);
-      let bytes;
+      hit = await cache?.match(key).catch(() => undefined);
       if (hit) {
         bytes = await boundedBytes(hit, item.entry.bytes);
+        hit = null;
         arrived(bytes.length);
       } else {
         bytes = await readExact(await fetch(url, { credentials: "omit" }), item.entry.bytes, arrived);
+        // Write to Cache Storage before copying into Wasm so the cache IPC buffer is freed
+        // before Wasm allocates its copy, reducing peak RAM from 3x to 2x carrier size
+        await cache?.put(key, new Response(bytes, { headers: { "content-length": String(bytes.length) } })).catch(() => {});
       }
-      // Admission is the check: a cached copy that fails it is dropped, and a fresh one is kept
+      // Admission is the check: any copy that fails it is dropped from Cache Storage
       try {
         carriers.insert(item.name, bytes);
       } catch (error) {
-        if (hit) await cache.delete(key).catch(() => {});
+        await cache?.delete(key).catch(() => {});
         throw error;
+      } finally {
+        // Release the JS carrier buffer immediately after Wasm admission so GC can reclaim it
+        // before the next carrier is fetched
+        bytes = null;
       }
-      if (!hit) await cache?.put(key, new Response(bytes, { headers: { "content-length": String(bytes.length) } })).catch(() => {});
     } catch (error) {
       if (item.required) throw error;
+    } finally {
+      hit = null;
+      bytes = null;
     }
   }
   // Carriers of an older build are no longer named by any index

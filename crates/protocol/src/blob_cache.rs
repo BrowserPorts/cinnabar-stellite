@@ -33,7 +33,14 @@ pub use resolver::{BlobCacheReady, BlobCacheStatus};
 /// Independent ceiling on retained blob-entry metadata, including tiny payloads.
 pub const MAX_CLIENT_BLOB_CACHE_ENTRIES: usize = 65_536;
 
+#[cfg(target_arch = "wasm32")]
+pub const CLIENT_BLOB_CACHE_TRIM_TRIGGER_BYTES: usize = 24 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const CLIENT_BLOB_CACHE_TRIM_TRIGGER_BYTES: usize = 100 * 1024 * 1024;
+
+#[cfg(target_arch = "wasm32")]
+pub const CLIENT_BLOB_CACHE_TRIM_FLOOR_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const CLIENT_BLOB_CACHE_TRIM_FLOOR_BYTES: usize = 80 * 1024 * 1024;
 /// Mojang's cache design limits each `ClientCacheBlobStatusPacket` to 4,095 IDs:
 /// <https://gist.github.com/Tomcc/4be79d3eafcd158c5059abd4ab2e8d35>.
@@ -50,6 +57,9 @@ pub const MAX_CLIENT_BLOB_PENDING_TRANSACTIONS: usize = 2_048;
 /// This is a Cinnabar memory-safety bound, not a vanilla or protocol limit. It independently
 /// charges decoded packet containers and inline payload capacities retained while cache misses are
 /// unresolved, even when reconstruction size is unknown and no cached payload is staged.
+#[cfg(target_arch = "wasm32")]
+pub const MAX_CLIENT_BLOB_PENDING_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CLIENT_BLOB_PENDING_BYTES: usize = 64 * 1024 * 1024;
 /// Shared payload is charged once across all pins, independently of transaction metadata.
 /// This is Cinnabar's safety ceiling, not a vanilla cache-size rule.
@@ -65,23 +75,35 @@ pub const MAX_CLIENT_BLOB_RECOVERY_READY_EVENTS: usize = 2_048;
 pub const MAX_CLIENT_BLOB_ORDINARY_READY_EVENTS: usize = 64;
 /// The transport retains at most 16 MiB of deferred raw packet data. Two frames of headroom cover
 /// decoded container allocation overhead without coupling ordinary traffic to cache limits.
+#[cfg(target_arch = "wasm32")]
+pub const MAX_CLIENT_BLOB_ORDINARY_READY_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CLIENT_BLOB_ORDINARY_READY_BYTES: usize = 32 * 1024 * 1024;
 /// Cinnabar's maximum aggregate payload bytes allocated while reconstructing one cached packet.
 ///
 /// This is a Cinnabar memory-safety bound, not a vanilla or protocol limit. It matches the
-/// independently bounded 32 MiB ordinary-ready byte lane so one remotely controlled cached packet
+/// independently bounded ordinary-ready byte lane so one remotely controlled cached packet
 /// cannot allocate more payload memory than that entire lane. Every blob reference contributes its
 /// payload length, including duplicate references, because reconstruction copies each occurrence.
+#[cfg(target_arch = "wasm32")]
+pub const MAX_CLIENT_BLOB_RECONSTRUCTED_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CLIENT_BLOB_RECONSTRUCTED_BYTES: usize = 32 * 1024 * 1024;
 /// Cinnabar's maximum pinned cache payload retained for one unresolved transaction.
 ///
 /// This is a Cinnabar memory-safety bound, not a vanilla or protocol limit. Unique cached blob
 /// payloads are charged on initial classification and as solicited misses arrive.
+#[cfg(target_arch = "wasm32")]
+pub const MAX_CLIENT_BLOB_STAGED_BYTES_PER_TRANSACTION: usize = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CLIENT_BLOB_STAGED_BYTES_PER_TRANSACTION: usize = 32 * 1024 * 1024;
 /// Cinnabar's maximum aggregate accounted bytes across retained reconstructed outputs.
 ///
 /// This is a Cinnabar memory-safety bound, not a vanilla or protocol limit. Accounted bytes include
 /// reconstructed payload capacities and their decoded packet containers.
+#[cfg(target_arch = "wasm32")]
+pub const MAX_CLIENT_BLOB_READY_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CLIENT_BLOB_READY_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

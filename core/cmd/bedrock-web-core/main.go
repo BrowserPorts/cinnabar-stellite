@@ -40,6 +40,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall/js"
@@ -54,6 +55,9 @@ import (
 )
 
 func main() {
+	// Cap Go's soft memory limit on browser Wasm without lowering GOGC below default
+	// so single-threaded Wasm avoids GC thrashing during RakNet and TLS traffic.
+	debug.SetMemoryLimit(160 << 20)
 	page := js.Global().Get("cinnabarCore")
 	logger := corelog.New(console{}, "bedrock-web-core", slog.LevelInfo)
 	slog.SetDefault(logger)

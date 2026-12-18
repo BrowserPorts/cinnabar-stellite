@@ -38,7 +38,7 @@ impl RenderDistanceDevice {
         if self.physical_memory_bytes == 0 {
             return RenderDistanceDefaults::default();
         }
-        let ram_units = (self.physical_memory_bytes >> 10).wrapping_sub(0x180000) / 0xa00;
+        let ram_units = (self.physical_memory_bytes >> 10).saturating_sub(0x180000) / 0xa00;
         let native_maximum = ((ram_units as f32).sqrt() as u32).clamp(
             MIN_RENDER_DISTANCE_CHUNKS as u32,
             MAX_DEVICE_DISTANCE as u32,
@@ -76,7 +76,7 @@ mod tests {
             (16, 4096, false, (35, 77)),
             (32, 8192, false, (48, 96)),
             (32, 8192, true, (50, 96)),
-            (1, 0, false, (10, 96)),
+            (1, 0, false, (5, 5)),
         ] {
             let defaults = RenderDistanceDevice {
                 physical_memory_bytes: ram_gib << 30,

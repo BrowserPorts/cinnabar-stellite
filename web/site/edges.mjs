@@ -82,9 +82,28 @@ export function pageLifecycle(input, audio, page, dispose, view = window) {
   view.addEventListener("pageshow", show);
 }
 
+/** Returns true on memory-constrained devices such as low-RAM Chromebooks. */
+function isLowRamDevice(view) {
+  try {
+    const param = new URLSearchParams(view?.location?.search ?? "").get("st_mem");
+    if (param === "critical" || param === "constrained") return true;
+    if (param === "standard") return false;
+  } catch {}
+  try {
+    const stored = view?.localStorage?.getItem?.("stellite.memTier");
+    if (stored === "critical" || stored === "constrained") return true;
+    if (stored === "standard") return false;
+  } catch {}
+  const dm = view?.navigator?.deviceMemory;
+  if (typeof dm === "number" && dm <= 4) return true;
+  const ua = view?.navigator?.userAgent ?? "";
+  return /\bCrOS\b/i.test(ua);
+}
+
 /** Installs canvas gesture, focus and size edges, returning an explicit teardown. */
 export function canvasEdges(canvas, input, audio, view = window, doc = document, mayCapture = () => true) {
   const listeners = [];
+  const maxDpr = isLowRamDevice(view) ? 1 : 1.5;
   /** Registers a listener owned by this canvas session. */
   const listen = (target, name, callback) => {
     target.addEventListener(name, callback);
@@ -94,7 +113,7 @@ export function canvasEdges(canvas, input, audio, view = window, doc = document,
   const locked = () => doc.pointerLockElement === canvas;
   /** Updates backing pixels only when CSS size or DPR changes. */
   const resize = () => {
-    const dpr = view.devicePixelRatio || 1;
+    const dpr = Math.min(view.devicePixelRatio || 1, maxDpr);
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== width) canvas.width = width;
