@@ -341,6 +341,7 @@ fn resolve_frame(
                 && !actor.status.dead
                 && identity.runtime_id != stream.local_player_runtime_id()
                 && Some(actor.unique_id) != mount
+                && !world.rides_local_player(actor.unique_id)
                 && gameplay::melee::actor_is_pickable(actor)
         })
     };
@@ -444,7 +445,7 @@ fn resolve_frame(
             let actor = world.actor(hit.runtime_id)?;
             Some(gameplay::entity_hover::HoveredActor {
                 unique_id: actor.unique_id,
-                runtime_id: hit.runtime_id,
+                identity: frame.actors[frame.index[&hit.runtime_id]].identity,
                 point: hit.point,
                 metadata_revision: actor.metadata_revision,
             })

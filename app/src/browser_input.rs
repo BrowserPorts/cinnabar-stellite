@@ -118,8 +118,10 @@ pub(crate) fn sample_input(
             // keys are left out while they play, as the native client leaves them out.
             Some(window) => {
                 let size = [window.width().max(1.0), window.height().max(1.0)];
-                frame.touches =
-                    semantic_controls::sample_touch_contacts(&touches, &mut targets, size).0;
+                let (sampled_touches, touch_presses, _) =
+                    semantic_controls::sample_touch_contacts(&touches, &mut targets, size);
+                frame.touches = sampled_touches;
+                frame.touch_presses = touch_presses;
                 frame.keyboard_mouse = None;
                 frame.window_focus_lost = false;
             }
@@ -148,6 +150,11 @@ pub(crate) fn sample_input(
         .into_iter()
         .flatten()
         .any(pressed);
+    controls.pick_block_with_data = !frame.window_focus_lost
+        && frame
+            .keyboard_mouse
+            .as_ref()
+            .is_some_and(|keyboard| keyboard.modifiers.control);
     controls.hide_hud = options
         .0
         .value(launcher::menu::settings_options::SettingId::HideHud)

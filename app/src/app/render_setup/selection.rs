@@ -14,9 +14,9 @@ pub(super) struct VideoFallback {
 }
 
 /// Tries a saved Video choice, then Auto without that API for this launch; the environment is
-/// strict. A `crashed` choice is skipped until the setting changes. A choice with no other
-/// `automatic` API to fall back to is always tried. `attempt` receives the Video choice and the
-/// APIs this launch excludes.
+/// strict. A `crashed` choice is skipped until the setting changes, unless Auto fails too. A choice
+/// with no other `automatic` API to fall back to is always tried. `attempt` receives the Video
+/// choice and the APIs this launch excludes.
 pub(super) fn with_video_fallback<T>(
     environment: bool,
     video: Option<Backend>,
@@ -41,10 +41,20 @@ pub(super) fn with_video_fallback<T>(
         "WARNING: Graphics API {requested:?} from the Video setting cannot be used: {reason}; \
          trying Auto without it for this launch"
     ));
-    let renderer = attempt(None, &[requested]).with_context(|| {
-        format!("Graphics API {requested:?} cannot be used ({reason}), and Auto also failed")
-    })?;
-    Ok((renderer, Some(VideoFallback { requested, reason })))
+    match attempt(None, &[requested]) {
+        Ok(renderer) => Ok((renderer, Some(VideoFallback { requested, reason }))),
+        Err(error) if crashed == Some(requested) => {
+            log(format_args!(
+                "WARNING: Auto also failed: {error:#}; retrying {requested:?}"
+            ));
+            attempt(video, &[])
+                .map(|renderer| (renderer, None))
+                .with_context(|| format!("Auto also failed ({error:#})"))
+        }
+        Err(error) => Err(error).with_context(|| {
+            format!("Graphics API {requested:?} cannot be used ({reason}), and Auto also failed")
+        }),
+    }
 }
 
 /// States the requested API, the API in use and why, for the startup log.
@@ -190,8 +200,14 @@ pub(super) fn try_candidates<T, R>(
         guard.begin(candidate.attempt(Stage::CreatingDevice, explicit))?;
         match create(candidate) {
             Ok(renderer) => {
-                // Unused native resources must also be dropped under their own API's sentinel.
-                for unused in remaining {
+                // NVIDIA's driver can deadlock when leftover DX12 adapters are released while a new
+                // DX12 device initializes, so leak them before any cleanup that can fail. Other
+                // unused native resources must be dropped under their own API's sentinel.
+                let (leaked, released): (Vec<_>, Vec<_>) = remaining.partition(|unused| {
+                    pending.backend == Backend::Dx12 && unused.backend == Backend::Dx12
+                });
+                std::mem::forget(leaked);
+                for unused in released {
                     probe_backend(guard, unused.backend, explicit, || {
                         drop(unused);
                         Ok(())

@@ -212,7 +212,7 @@ fn entity_hover_transport_resume_preserves_block_occlusion() {
 }
 
 #[test]
-fn entity_hover_follows_attack_and_swing_and_precedes_its_movement() {
+fn entity_hover_follows_attack_swing_before_movement() {
     let (mut app, mut captured) = hover_app();
     let point = attack_hit_position_tests::picked_point(app.world());
     buttons(app.world_mut(), vec![1]);

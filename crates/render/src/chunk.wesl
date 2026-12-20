@@ -4,7 +4,7 @@ import render::material::{MaterialGpu, materials, positional_material_id, textur
 @if(ENHANCED_SHADOW)
 import render::enhanced::caster::caster_clip;
 import bevy_render::view::View;
-import render::biome_tint::{blended_biome_tint, blended_biome_tint_gamma, uniform_biome_tint_gamma};
+import render::biome_tint::{blended_biome_tint, blended_biome_tint_gamma, positional_uniform_tint_gamma, uniform_biome_tint_gamma};
 import render::world_projection::{section_camera_offset, camera_offset_clip};
 import render::lighting::{light_ao_factor, light_colour, lit_colour, material_ambient_occlusion, material_face_shade, point_lit_terrain_light_colour, tint_to_gamma, tint_to_linear, terrain_light_levels};
 @if(ALPHA_TO_COVERAGE)
@@ -378,6 +378,45 @@ fn cube_light_sample(lighting_record_index: u32, corner: u32) -> u32 {
     return select(lighting_word & 0xffffu, lighting_word >> 16u, (corner & 1u) != 0u);
 }
 
+// Per-quad blended tints of one-block faces, baked by `terrain_tint_bake.wesl`: gamma RGB bits
+// with 1 in `w`, or zero where the face takes no blend (`chunk/gpu/tint_cache.rs`).
+@if(TERRAIN_TINT_CACHE)
+@group(0) @binding(TERRAIN_TINT_CACHE_BINDING) var<storage, read> tint_cache: array<vec4<u32>>;
+
+/// Whether a face of `width` x `height` blocks with `material_flags`, whose record yielded
+/// `uniform_tint_gamma`, takes the one-block vertex blend instead of a uniform or fragment tint.
+fn takes_one_block_blend(uniform_tint_gamma: vec4<f32>, material_flags: u32, width: f32, height: f32) -> bool {
+    return uniform_tint_gamma.a == 0.0 && (material_flags & 0x30u) != 0u && width == 1.0 && height == 1.0;
+}
+
+/// The vertex blend of a one-block face's block.
+fn one_block_blend(material_flags: u32, record: u32, local_origin: vec3<f32>, chunk_origin: vec3<i32>) -> vec3<f32> {
+    return blended_biome_tint_gamma(material_flags & 0x30u, material_flags, record, local_origin + vec3(0.5), vec3<f32>(chunk_origin)).rgb;
+}
+
+/// The cache entry of packed quad `quad_index` in origin slot `metadata_index`: its one-block
+/// blend's bits with 1 in `w`, or zero when the face takes no such blend.
+fn tint_cache_entry(quad_index: u32, metadata_index: u32) -> vec4<u32> {
+    let cube = cube_quad(quad_index, metadata_index);
+    let material = materials(cube.selected_material_id);
+    let record = u32(cube.chunk_origin.w);
+    let uniform_tint = uniform_biome_tint_gamma(material.flags & 0x30u, material.flags, record);
+    if (!takes_one_block_blend(uniform_tint, material.flags, cube.width, cube.height)) { return vec4(0u); }
+    return vec4(bitcast<vec3<u32>>(one_block_blend(material.flags, record, cube.local_origin, cube.chunk_origin.xyz)), 1u);
+}
+
+/// Pending bakes use the uncached program for the entire frame.
+fn one_block_tint_gamma(quad_index: u32, material_flags: u32, record: u32, local_origin: vec3<f32>, chunk_origin: vec3<i32>) -> vec3<f32> {
+    @if(TERRAIN_TINT_CACHE) {
+        if (quad_index < arrayLength(&tint_cache)) {
+            let entry = tint_cache[quad_index];
+            if (entry.w == 1u) { return bitcast<vec3<f32>>(entry.xyz); }
+        }
+        return vec3(1.0);
+    }
+    return one_block_blend(material_flags, record, local_origin, chunk_origin);
+}
+
 /// Builds a cube vertex with the requested seal width; zero retains block-grid corners.
 /// vertex_index / 4 selects its origin, and instance_index selects the packed quad.
 fn sealed_cube_vertex(vertex_index: u32, instance_index: u32, seal_pixels: f32) -> VertexOutput {
@@ -433,14 +472,14 @@ fn sealed_cube_vertex(vertex_index: u32, instance_index: u32, seal_pixels: f32) 
     // A one-block face owns a single block's blend, so evaluate it here once rather than per
     // fragment. Mixed records mesh tinted faces one block wide for exactly this.
     @if(!ENHANCED && !ENHANCED_SHADOW && !OPAQUE_OVERDRAW)
-    if (out.uniform_tint_gamma.a == 0.0 && (material.flags & 0x30u) != 0u && width == 1.0 && height == 1.0) {
-        out.uniform_tint_gamma = vec4(blended_biome_tint_gamma(
-            material.flags & 0x30u,
+    if (takes_one_block_blend(out.uniform_tint_gamma, material.flags, width, height)) {
+        out.uniform_tint_gamma = vec4(one_block_tint_gamma(
+            instance_index,
             material.flags,
             out.biome_record,
-            local_origin + vec3(0.5),
-            vec3<f32>(cube.chunk_origin.xyz),
-        ).rgb, 1.0);
+            local_origin,
+            cube.chunk_origin.xyz,
+        ), 1.0);
     }
     @if(ENHANCED)
     out.surface_class = material_class(cube.material_id);
@@ -638,11 +677,12 @@ struct CubeMasks {
     unlit: f32,
 }
 
+// Callers supply the UV derivatives from uniform control flow, as browsers require.
 @if(!ENHANCED)
 fn cube_masks(@if(!ENHANCED)
-in: VertexOutput) -> CubeMasks {
-    let uv_dx = dpdx(in.uv);
-    let uv_dy = dpdy(in.uv);
+in: VertexOutput, @if(!ENHANCED)
+uv_dx: vec2<f32>, @if(!ENHANCED)
+uv_dy: vec2<f32>) -> CubeMasks {
     var masks = CubeMasks(vec3(0.0), 0.0);
     let strength = bitcast<f32>(in.masks.z);
     let uv = clamp(in.uv, vec2(0.0), quad_shape_uv_limit(in.quad_shape));
@@ -713,7 +753,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     @if(OPAQUE_OVERDRAW)
     return vec4(1.0);
     @if(!OPAQUE_OVERDRAW)
-    let shaded = shade_cube(in, sampled);
+    let shaded = shade_cube(in, sampled, uv_dx, uv_dy);
     @if(!OPAQUE_OVERDRAW && ALPHA_TO_COVERAGE)
     return vec4(shaded.rgb, coverage);
     @if(!OPAQUE_OVERDRAW && !ALPHA_TO_COVERAGE)
@@ -795,7 +835,11 @@ fn fragment_solid(in: VertexOutput) -> @location(0) vec4<f32> {
     @if(OPAQUE_OVERDRAW)
     return vec4(1.0);
     @if(!OPAQUE_OVERDRAW)
-    return shade_cube(in, sample_cube_texture(in, dpdx(in.uv), dpdy(in.uv)));
+    let uv_dx = dpdx(in.uv);
+    @if(!OPAQUE_OVERDRAW)
+    let uv_dy = dpdy(in.uv);
+    @if(!OPAQUE_OVERDRAW)
+    return shade_cube(in, sample_cube_texture(in, uv_dx, uv_dy), uv_dx, uv_dy);
 }
 
 // Sealed quad edges extend past the face, so their pixels clamp to its edge texels.
@@ -811,7 +855,7 @@ fn sample_cube_texture(in: VertexOutput, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> 
     return sampled;
 }
 
-// Mixed records and position-noise grass keep their original per-block fragment lookup.
+// Mixed records mesh one-block faces the vertex blend owns, so fragments skip the lattice.
 @if(!ENHANCED)
 fn ordinary_cube_tint_gamma(@if(!ENHANCED)
 in: VertexOutput) -> vec3<f32> {
@@ -819,18 +863,19 @@ in: VertexOutput) -> vec3<f32> {
     var tint_gamma = vec3(1.0);
     let tint_kind = in.material_flags & 0x30u;
     if (tint_kind != 0u) {
-        tint_gamma = blended_biome_tint_gamma(
+        tint_gamma = positional_uniform_tint_gamma(
             tint_kind,
             in.material_flags,
             in.biome_record,
             in.local_position - quad_shape_normal(in.quad_shape) * 0.001,
-            in.world_position - in.local_position,
+            round(in.world_position - in.local_position),
         ).rgb;
     }
     return tint_gamma;
 }
 
-fn shade_cube(in: VertexOutput, sampled: vec4<f32>) -> vec4<f32> {
+// `uv_dx` and `uv_dy` come from the fragment entry, before any discard.
+fn shade_cube(in: VertexOutput, sampled: vec4<f32>, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> vec4<f32> {
     @if(ENHANCED)
     let colour = apply_material_tint(
         sampled,
@@ -838,7 +883,7 @@ fn shade_cube(in: VertexOutput, sampled: vec4<f32>) -> vec4<f32> {
         in.biome_record,
         in.local_position,
         quad_shape_normal(in.quad_shape),
-        in.world_position - in.local_position,
+        round(in.world_position - in.local_position),
     );
     @if(ENHANCED)
     let shaded = shade_surface(
@@ -856,7 +901,7 @@ fn shade_cube(in: VertexOutput, sampled: vec4<f32>) -> vec4<f32> {
     @if(!ENHANCED)
     let tint_gamma = ordinary_cube_tint_gamma(in);
     @if(!ENHANCED)
-    let masks = cube_masks(in);
+    let masks = cube_masks(in, uv_dx, uv_dy);
     @if(!ENHANCED)
     let native_colour = native_masked_cube_colour(
         sampled,
