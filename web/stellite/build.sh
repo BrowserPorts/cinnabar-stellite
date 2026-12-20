@@ -61,7 +61,11 @@ if [ "$("$bindgen" --version 2>/dev/null || true)" != "wasm-bindgen $version" ];
     cargo install --locked wasm-bindgen-cli --version "=$version" --root "$target/tools/$version"
   fi
 fi
-"$bindgen" --target web --out-dir "$stage/pkg" \
+bindgen_args=(--target web --out-dir "$stage/pkg")
+if [ "$profile" = "release" ]; then
+  bindgen_args+=(--remove-name-section --remove-producers-section)
+fi
+"$bindgen" "${bindgen_args[@]}" \
   "$target/wasm32-unknown-unknown/$profile/web_client.wasm"
 
 # The core. web-deps writes the go.mod that builds its dependencies from their ordinary sources.
@@ -82,6 +86,25 @@ cp web/site/edges.mjs web/site/audio.mjs "$stage/"
 echo "indexing the assets" >&2
 cargo run --locked -p web-client --bin manifest -- "$assets" --copy-to "$stage/assets" >"$stage/manifest.json"
 mv "$stage/manifest.json" "$stage/assets/manifest.json"
+
+# Precompress large Wasm binaries into .br and .gz sidecars inside the staging folder before swapping
+precompress_wasm() {
+  local src="$1"
+  if [ ! -f "$src" ]; then return 0; fi
+  if command -v brotli >/dev/null 2>&1; then
+    brotli -q 6 -f -o "${src}.br" "$src"
+  else
+    echo "warning: brotli not found, skipping ${src}.br" >&2
+  fi
+  if command -v gzip >/dev/null 2>&1; then
+    gzip -9 -n -c "$src" > "${src}.gz"
+  fi
+}
+if [ "$profile" = "release" ]; then
+  echo "precompressing wasm sidecars" >&2
+  precompress_wasm "$stage/pkg/web_client_bg.wasm"
+  precompress_wasm "$stage/bedrock-core.wasm"
+fi
 
 previous="$out.previous"
 rm -rf "$previous"
